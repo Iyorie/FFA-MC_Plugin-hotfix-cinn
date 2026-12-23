@@ -14,12 +14,12 @@ import org.jetbrains.annotations.Nullable;
 
 public class FFATabCompleter implements TabCompleter {
    private final BetterFFA plugin;
-   private static final List<String> ROOT = Arrays.asList("join", "leave", "create", "setup", "delete", "kit", "link", "setspawn", "wand", "reload");
+   private static final List<String> ROOT = Arrays.asList("join", "leave", "create", "setup", "delete", "kit", "link", "setspawn", "wand", "reload", "reset", "info");
    private static final List<String> CREATE_SUB = Collections.singletonList("arena");
    private static final List<String> SETUP_SUB = Collections.singletonList("arena");
    private static final List<String> DELETE_SUB = Collections.singletonList("arena");
    private static final List<String> KIT_SUB = Arrays.asList("create", "setitems", "edit", "list", "delete");
-   private static final List<String> SETUP_ACTIONS = Arrays.asList("spawn", "snapshot", "reset", "break", "place", "explosions");
+   private static final List<String> SETUP_ACTIONS = Arrays.asList("spawn", "snapshot", "reset", "break", "place", "explosions", "fluid", "fire", "teleport");
    private static final List<String> ON_OFF = Arrays.asList("on", "off");
 
    public FFATabCompleter(BetterFFA plugin) {
@@ -35,6 +35,24 @@ public class FFATabCompleter implements TabCompleter {
          String sub = args[0].toLowerCase();
          boolean admin = sender.hasPermission("betterffa.admin");
          switch (sub) {
+            case "reset":
+               if (!admin) {
+                  return Collections.emptyList();
+               } else if (args.length == 2) {
+                  return this.filter(new ArrayList<String>(this.plugin.getArenaManager().getArenaIds()), args[1]);
+               } else {
+                  if (args.length == 3) {
+                     return this.filter(Collections.singletonList("cancel"), args[2]);
+                  }
+
+                  return Collections.emptyList();
+               }
+            case "info":
+               if (admin && args.length == 2) {
+                  return this.filter(new ArrayList<String>(this.plugin.getArenaManager().getArenaIds()), args[1]);
+               }
+
+               return Collections.emptyList();
             case "join":
                if (args.length == 2) {
                   return this.filter(new ArrayList(this.plugin.getKitManager().getKitIds()), args[1]);
@@ -70,6 +88,10 @@ public class FFATabCompleter implements TabCompleter {
                } else {
                   if (args.length == 5 && "arena".equals(args[1])) {
                      String action = args[3].toLowerCase();
+                     if ("teleport".equals(action)) {
+                        return this.filter(Arrays.asList("on", "off", "default"), args[4]);
+                     }
+
                      if (!"spawn".equals(action) && !"snapshot".equals(action)) {
                         return this.filter(ON_OFF, args[4]);
                      }

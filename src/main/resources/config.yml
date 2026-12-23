@@ -10,6 +10,34 @@
 # Per-arena overrides this via options if set.
 restoration-interval-minutes: 10
 
+# Arena reset behaviour
+reset:
+  # Move players inside the arena to the arena spawn when it resets.
+  # Per-arena override: /ffa setup arena <name> teleport <on|off|default>
+  teleport-players: true
+  # Max milliseconds per tick the reset/snapshot may use (1-45). Lower = smoother, slower.
+  restore-budget-ms: 15
+  # Entity types removed from the arena on reset (Bukkit EntityType names).
+  remove-entities:
+    - END_CRYSTAL
+    - TNT
+    - ITEM
+    - ARROW
+    - SPECTRAL_ARROW
+    - FALLING_BLOCK
+    - FIREBALL
+    - SMALL_FIREBALL
+
+# Player-made blocks of these materials disappear on their own before the next reset.
+temp-blocks:
+  enabled: true
+  seconds: 20
+  materials:
+    - COBWEB
+    - WATER
+    - LAVA
+    - FIRE
+
 # Whether the killer's kit should be fully refreshed on each kill in an arena.
 refresh-kit-on-kill: true
 

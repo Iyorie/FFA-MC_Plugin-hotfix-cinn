@@ -9,7 +9,7 @@ description: A free-for-all plugin - join kits, fight in arenas, arena restorati
 commands:
   ffa:
     description: Main FFA command
-    usage: /ffa <join|leave|create|setup|delete|kit|link|setspawn|wand|reload> [args]
+    usage: /ffa <join|leave|create|setup|delete|kit|link|reset|info|setspawn|wand|reload> [args]
 
 permissions:
   betterffa.join:

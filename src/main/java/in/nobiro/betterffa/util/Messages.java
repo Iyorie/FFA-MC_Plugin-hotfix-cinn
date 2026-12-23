@@ -22,6 +22,10 @@ public class Messages {
       return MINI.deserialize(withPrefix);
    }
 
+   public static void sendPlain(CommandSender sender, String messageKey, Map<String, String> placeholders) {
+      sender.sendMessage(MINI.deserialize(config.getMessage(messageKey, placeholders)));
+   }
+
    public static Component format(String messageKey) {
       return format(messageKey, (Map)null);
    }

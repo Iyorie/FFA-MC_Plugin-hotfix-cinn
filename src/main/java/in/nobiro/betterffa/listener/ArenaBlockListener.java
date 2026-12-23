@@ -3,16 +3,24 @@ package in.nobiro.betterffa.listener;
 import in.nobiro.betterffa.BetterFFA;
 import in.nobiro.betterffa.arena.Arena;
 import in.nobiro.betterffa.arena.ArenaManager;
+import in.nobiro.betterffa.config.Config;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 
 public class ArenaBlockListener implements Listener {
    private final BetterFFA plugin;
@@ -52,6 +60,9 @@ public class ArenaBlockListener implements Listener {
             int z = e.getBlock().getZ();
             am.setDirty(arena, x, y, z, e.getBlockReplacedState().getBlockData().getAsString(true));
             am.markPlayerPlaced(arena, x, y, z);
+            if (this.plugin.getConfigManager().getTempBlockMaterials().contains(e.getBlock().getType())) {
+               this.scheduleTemporary(e.getBlock());
+            }
          }
       }
    }
@@ -135,6 +146,87 @@ public class ArenaBlockListener implements Listener {
             }
 
          }
+      }
+   }
+
+   @EventHandler(ignoreCancelled = true)
+   public void onFluidFlow(BlockFromToEvent e) {
+      if (e.getBlock().isLiquid()) {
+         ArenaManager am = this.plugin.getArenaManager();
+         Block from = e.getBlock();
+         Block to = e.getToBlock();
+         Arena a1 = am.getArenaAt(from.getWorld(), from.getX(), from.getY(), from.getZ());
+         Arena a2 = am.getArenaAt(to.getWorld(), to.getX(), to.getY(), to.getZ());
+         if (a1 != null && !a1.isAllowFluidFlow() || a2 != null && !a2.isAllowFluidFlow()) {
+            e.setCancelled(true);
+         }
+
+      }
+   }
+
+   @EventHandler(ignoreCancelled = true)
+   public void onIgnite(BlockIgniteEvent e) {
+      Block b = e.getBlock();
+      Arena arena = this.plugin.getArenaManager().getArenaAt(b.getWorld(), b.getX(), b.getY(), b.getZ());
+      if (arena != null) {
+         BlockIgniteEvent.IgniteCause cause = e.getCause();
+         if (!arena.isAllowFireSpread() && (cause == BlockIgniteEvent.IgniteCause.SPREAD || cause == BlockIgniteEvent.IgniteCause.LAVA)) {
+            e.setCancelled(true);
+         } else if (e.getPlayer() != null) {
+            this.scheduleTemporary(b);
+         }
+
+      }
+   }
+
+   @EventHandler(ignoreCancelled = true)
+   public void onBurn(BlockBurnEvent e) {
+      Block b = e.getBlock();
+      Arena arena = this.plugin.getArenaManager().getArenaAt(b.getWorld(), b.getX(), b.getY(), b.getZ());
+      if (arena != null && !arena.isAllowFireSpread()) {
+         e.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler(ignoreCancelled = true)
+   public void onBucketEmpty(PlayerBucketEmptyEvent e) {
+      Block b = e.getBlock();
+      Arena arena = this.plugin.getArenaManager().getArenaAt(b.getWorld(), b.getX(), b.getY(), b.getZ());
+      if (arena != null) {
+         if (!arena.isAllowBlockPlace()) {
+            e.setCancelled(true);
+         } else {
+            this.scheduleTemporary(b);
+         }
+
+      }
+   }
+
+   private void scheduleTemporary(Block block) {
+      Config cfg = this.plugin.getConfigManager();
+      if (cfg.isTempBlocksEnabled()) {
+         final World world = block.getWorld();
+         final int x = block.getX();
+         final int y = block.getY();
+         final int z = block.getZ();
+         Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
+            if (world.isChunkLoaded(x >> 4, z >> 4)) {
+               Block current = world.getBlockAt(x, y, z);
+               if (this.plugin.getConfigManager().getTempBlockMaterials().contains(current.getType())) {
+                  ArenaManager am = this.plugin.getArenaManager();
+                  Arena arena = am.getArenaAt(world, x, y, z);
+                  if (arena != null) {
+                     BlockData target = am.snapshotBlockAt(arena, x, y, z);
+                     if (target == null) {
+                        target = Material.AIR.createBlockData();
+                     }
+
+                     current.setBlockData(target, true);
+                  }
+               }
+            }
+         }, (long)cfg.getTempBlockSeconds() * 20L);
       }
    }
 

@@ -26,6 +26,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 public class ArenaManager {
    private final BetterFFA plugin;
@@ -39,7 +40,7 @@ public class ArenaManager {
    private final Map<String, Map<UUID, Integer>> arenaKills = new ConcurrentHashMap();
    private final Map<String, Map<Long, String>> arenaBaseline = new ConcurrentHashMap();
    private ArenaRestoreTask restoreTask;
-   private static final long TICK_BUDGET_NANOS = 15000000L;
+   private final Map<String, BukkitTask> restoreTasks = new ConcurrentHashMap<>();
    private final Map<String, ArenaSnapshot> snapshots = new ConcurrentHashMap();
    private final Set<String> restoring = ConcurrentHashMap.newKeySet();
    private final Set<String> capturing = ConcurrentHashMap.newKeySet();
@@ -222,16 +223,30 @@ public class ArenaManager {
       return null;
    }
 
+   private long budgetNanos() {
+      return (long)this.plugin.getConfigManager().getRestoreBudgetMs() * 1000000L;
+   }
+
+   private boolean shouldTeleportOnReset(Arena arena) {
+      Boolean override = arena.getTeleportOnReset();
+      return override != null ? override : this.plugin.getConfigManager().isResetTeleportPlayers();
+   }
+
    private void removeCrystalsAndTntInArena(Arena arena) {
       World world = arena.getWorld();
       if (world != null) {
-         for(Entity entity : world.getEntities()) {
-            String typeName = entity.getType().name();
-            if (("END_CRYSTAL".equals(typeName) || "TNT".equals(typeName)) && arena.contains(world, entity.getLocation().getBlockX(), entity.getLocation().getBlockY(), entity.getLocation().getBlockZ())) {
-               entity.remove();
+         Set<String> types = this.plugin.getConfigManager().getRemoveEntities();
+         if (!types.isEmpty()) {
+            for(Entity entity : world.getEntities()) {
+               if (!(entity instanceof Player) && types.contains(entity.getType().name())) {
+                  Location l = entity.getLocation();
+                  if (arena.contains(world, l.getBlockX(), l.getBlockY(), l.getBlockZ())) {
+                     entity.remove();
+                  }
+               }
             }
-         }
 
+         }
       }
    }
 
@@ -241,7 +256,7 @@ public class ArenaManager {
          final World world = arena.getWorld();
          if (world != null) {
             Location arenaSpawn = arena.getSpawn();
-            if (arenaSpawn != null && arenaSpawn.getWorld() != null) {
+            if (this.shouldTeleportOnReset(arena) && arenaSpawn != null && arenaSpawn.getWorld() != null) {
                for(Map.Entry<UUID, Arena> e : this.playerArena.entrySet()) {
                   if (arena.getId().equals(((Arena)e.getValue()).getId())) {
                      Player p = Bukkit.getPlayer((UUID)e.getKey());
@@ -354,10 +369,10 @@ public class ArenaManager {
       return arena != null && (this.snapshots.containsKey(arena.getId()) || this.snapshotFile(arena.getId()).isFile());
    }
 
-   private ArenaSnapshot getSnapshot(Arena arena, World world) {
-      ArenaSnapshot snap = (ArenaSnapshot)this.snapshots.get(arena.getId());
+   private ArenaSnapshot cachedOrLoad(String arenaId) {
+      ArenaSnapshot snap = (ArenaSnapshot)this.snapshots.get(arenaId);
       if (snap == null) {
-         File f = this.snapshotFile(arena.getId());
+         File f = this.snapshotFile(arenaId);
          if (!f.isFile()) {
             return null;
          }
@@ -365,11 +380,20 @@ public class ArenaManager {
          try {
             snap = ArenaSnapshot.load(f);
          } catch (IOException | RuntimeException ex) {
-            this.plugin.getLogger().severe("Could not read snapshot for arena '" + arena.getId() + "': " + ex);
+            this.plugin.getLogger().severe("Could not read snapshot for arena '" + arenaId + "': " + ex);
             return null;
          }
 
-         this.snapshots.put(arena.getId(), snap);
+         this.snapshots.put(arenaId, snap);
+      }
+
+      return snap;
+   }
+
+   private ArenaSnapshot getSnapshot(Arena arena, World world) {
+      ArenaSnapshot snap = this.cachedOrLoad(arena.getId());
+      if (snap == null) {
+         return null;
       }
 
       int minY = Math.max(arena.getMinY(), world.getMinHeight());
@@ -380,6 +404,100 @@ public class ArenaManager {
       }
 
       return snap;
+   }
+
+   /** Block state the snapshot holds for this position, or null if there is no usable snapshot there. */
+   public BlockData snapshotBlockAt(Arena arena, int x, int y, int z) {
+      if (arena == null) {
+         return null;
+      }
+
+      ArenaSnapshot snap = this.cachedOrLoad(arena.getId());
+      return snap != null && snap.getWorldName().equals(arena.getWorldName()) && snap.contains(x, y, z) ? snap.expected(x, y, z) : null;
+   }
+
+   public int resetNow(String arenaId) {
+      Arena arena = this.getArena(arenaId);
+      if (arena != null && arena.isRegionDefined() && arena.getWorld() != null) {
+         String id = arena.getId();
+         if (!this.restoring.contains(id) && !this.capturing.contains(id)) {
+            this.maybeSendCountdown(arena, 0);
+            this.restoreArena(id);
+            this.lastRestoreMillis.put(id, System.currentTimeMillis());
+            this.lastCountdownSecondSent.put(id, -1);
+            return 0;
+         } else {
+            return 2;
+         }
+      } else {
+         return 1;
+      }
+   }
+
+   public boolean cancelRestore(String arenaId) {
+      Arena arena = this.getArena(arenaId);
+      if (arena == null) {
+         return false;
+      } else {
+         BukkitTask task = (BukkitTask)this.restoreTasks.remove(arena.getId());
+         if (task == null) {
+            return false;
+         } else {
+            task.cancel();
+            this.restoring.remove(arena.getId());
+            return true;
+         }
+      }
+   }
+
+   public boolean isRestoring(Arena arena) {
+      return arena != null && this.restoring.contains(arena.getId());
+   }
+
+   public boolean isCapturing(Arena arena) {
+      return arena != null && this.capturing.contains(arena.getId());
+   }
+
+   public int countPlayers(Arena arena) {
+      int n = 0;
+
+      for(Arena a : this.playerArena.values()) {
+         if (a.getId().equals(arena.getId())) {
+            ++n;
+         }
+      }
+
+      return n;
+   }
+
+   public long getSnapshotModified(Arena arena) {
+      File f = this.snapshotFile(arena.getId());
+      return f.isFile() ? f.lastModified() : 0L;
+   }
+
+   public long getSnapshotBytes(Arena arena) {
+      File f = this.snapshotFile(arena.getId());
+      return f.isFile() ? f.length() : 0L;
+   }
+
+   /** Seconds until the next automatic reset, or -1 if automatic reset is off. */
+   public int getSecondsUntilReset(Arena arena) {
+      if (arena != null && arena.isSetupComplete() && arena.isRestorationEnabled()) {
+         int interval = arena.getRestorationIntervalMinutes();
+         if (interval <= 0) {
+            interval = this.plugin.getConfigManager().getRestorationIntervalMinutes();
+         }
+
+         Long last = (Long)this.lastRestoreMillis.get(arena.getId());
+         if (interval > 0 && last != null) {
+            long remaining = (long)interval * 60000L - (System.currentTimeMillis() - last);
+            return (int)Math.max(0L, (remaining + 999L) / 1000L);
+         } else {
+            return -1;
+         }
+      } else {
+         return -1;
+      }
    }
 
    private static List<int[]> chunkColumns(int minX, int minZ, int maxX, int maxZ) {
@@ -420,7 +538,7 @@ public class ArenaManager {
 
                public void run() {
                   try {
-                     long deadline = System.nanoTime() + 15000000L;
+                     long deadline = System.nanoTime() + ArenaManager.this.budgetNanos();
 
                      while(this.next < chunks.size()) {
                         int[] c = (int[])chunks.get(this.next++);
@@ -561,13 +679,14 @@ public class ArenaManager {
       final String id = arena.getId();
       if (this.restoring.add(id)) {
          final List<int[]> chunks = chunkColumns(snap.getMinX(), snap.getMinZ(), snap.getMaxX(), snap.getMaxZ());
-         (new BukkitRunnable() {
+         BukkitTask task = (new BukkitRunnable() {
             int next = 0;
             int changed = 0;
+            final long startedAt = System.currentTimeMillis();
 
             public void run() {
                try {
-                  long deadline = System.nanoTime() + 15000000L;
+                  long deadline = System.nanoTime() + ArenaManager.this.budgetNanos();
 
                   while(this.next < chunks.size()) {
                      int[] c = (int[])chunks.get(this.next++);
@@ -582,19 +701,22 @@ public class ArenaManager {
                   }
 
                   this.cancel();
+                  ArenaManager.this.restoreTasks.remove(id);
                   ArenaManager.this.removeCrystalsAndTntInArena(arena);
                   ArenaManager.this.clearJournal(id);
                   ArenaManager.this.lastRestoreMillis.put(id, System.currentTimeMillis());
                   ArenaManager.this.restoring.remove(id);
-                  ArenaManager.this.plugin.getLogger().info("Restored arena '" + id + "' from snapshot (" + this.changed + " blocks differed).");
+                  ArenaManager.this.plugin.getLogger().info("Restored arena '" + id + "' from snapshot (" + this.changed + " blocks differed, " + (System.currentTimeMillis() - this.startedAt) + " ms).");
                } catch (Exception ex) {
                   this.cancel();
+                  ArenaManager.this.restoreTasks.remove(id);
                   ArenaManager.this.restoring.remove(id);
                   ArenaManager.this.plugin.getLogger().severe("Restore of arena '" + id + "' failed: " + ex);
                }
 
             }
          }).runTaskTimer(this.plugin, 1L, 1L);
+         this.restoreTasks.put(id, task);
       }
    }
 

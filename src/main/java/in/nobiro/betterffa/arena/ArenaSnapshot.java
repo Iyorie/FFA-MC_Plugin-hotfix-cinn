@@ -75,6 +75,10 @@ public final class ArenaSnapshot {
          && this.maxX == maxX && this.maxY == maxY && this.maxZ == maxZ;
    }
 
+   public boolean contains(int x, int y, int z) {
+      return x >= this.minX && x <= this.maxX && y >= this.minY && y <= this.maxY && z >= this.minZ && z <= this.maxZ;
+   }
+
    private int index(int x, int y, int z) {
       return ((y - this.minY) * this.sizeZ + (z - this.minZ)) * this.sizeX + (x - this.minX);
    }

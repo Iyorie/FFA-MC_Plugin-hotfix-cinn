@@ -8,6 +8,7 @@ import in.nobiro.betterffa.kit.KitManager;
 import in.nobiro.betterffa.util.Messages;
 import in.nobiro.betterffa.wand.WandSelection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.bukkit.Location;
@@ -59,6 +60,10 @@ public class FFACommand implements CommandExecutor {
                   return this.cmdWand(sender);
                case "reload":
                   return this.cmdReload(sender);
+               case "reset":
+                  return this.cmdReset(sender, args);
+               case "info":
+                  return this.cmdInfo(sender, args);
                default:
                   this.sendUsage(sender);
                   return true;
@@ -208,10 +213,10 @@ public class FFACommand implements CommandExecutor {
          Messages.send(sender, "no-permission");
          return true;
       } else if (args.length < 3) {
-         Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena <name> | /ffa setup arena <name> spawn | /ffa setup arena <name> <reset|break|place|explosions> <on|off> [minutes]"));
+         Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena <name> | /ffa setup arena <name> spawn | /ffa setup arena <name> <reset|break|place|explosions|fluid|fire|teleport> <on|off> [minutes]"));
          return true;
       } else if (!args[1].equalsIgnoreCase("arena")) {
-         Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena <name> | /ffa setup arena <name> spawn | /ffa setup arena <name> <reset|break|place|explosions> <on|off> [minutes]"));
+         Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena <name> | /ffa setup arena <name> spawn | /ffa setup arena <name> <reset|break|place|explosions|fluid|fire|teleport> <on|off> [minutes]"));
          return true;
       } else {
          String name = args[2].toLowerCase().replace(" ", "_");
@@ -235,9 +240,16 @@ public class FFACommand implements CommandExecutor {
                }
             } else if (hasArg4 && !setSpawn) {
                if (args.length < 5) {
-                  Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena " + name + " <reset|break|place|explosions> <on|off> [minutes]"));
+                  Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena " + name + " <reset|break|place|explosions|fluid|fire|teleport> <on|off> [minutes]"));
                   return true;
                } else {
+                  if ("teleport".equals(arg4) && args[4].equalsIgnoreCase("default")) {
+                     a.setTeleportOnReset((Boolean)null);
+                     this.plugin.getDataManager().save();
+                     Messages.send(sender, "setup-option-set", Map.of("arena", name, "option", "teleport", "value", "default", "extra", ""));
+                     return true;
+                  }
+
                   Boolean onOff = parseOnOff(args[4]);
                   if (onOff == null) {
                      Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena " + name + " " + arg4 + " <on|off>" + ("reset".equals(arg4) ? " [minutes]" : "")));
@@ -285,8 +297,23 @@ public class FFACommand implements CommandExecutor {
                            this.plugin.getDataManager().save();
                            Messages.send(sender, "setup-option-set", Map.of("arena", name, "option", "explosions", "value", onOff ? "on" : "off", "extra", ""));
                            return true;
+                        case "teleport":
+                           a.setTeleportOnReset(onOff);
+                           this.plugin.getDataManager().save();
+                           Messages.send(sender, "setup-option-set", Map.of("arena", name, "option", "teleport", "value", onOff ? "on" : "off", "extra", ""));
+                           return true;
+                        case "fluid":
+                           a.setAllowFluidFlow(onOff);
+                           this.plugin.getDataManager().save();
+                           Messages.send(sender, "setup-option-set", Map.of("arena", name, "option", "fluid", "value", onOff ? "on" : "off", "extra", ""));
+                           return true;
+                        case "fire":
+                           a.setAllowFireSpread(onOff);
+                           this.plugin.getDataManager().save();
+                           Messages.send(sender, "setup-option-set", Map.of("arena", name, "option", "fire", "value", onOff ? "on" : "off", "extra", ""));
+                           return true;
                         default:
-                           Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena " + name + " <reset|break|place|explosions> <on|off> [minutes]"));
+                           Messages.send(sender, "usage", Map.of("usage", "/ffa setup arena " + name + " <reset|break|place|explosions|fluid|fire|teleport> <on|off> [minutes]"));
                            return true;
                      }
                   }
@@ -332,6 +359,103 @@ public class FFACommand implements CommandExecutor {
    private void takeSnapshot(CommandSender sender, Arena arena, String name) {
       Messages.send(sender, "setup-snapshot-started", Map.of("arena", name));
       this.plugin.getArenaManager().captureSnapshot(arena, (ok) -> Messages.send(sender, ok ? "setup-complete" : "setup-snapshot-failed", Map.of("arena", name)));
+   }
+
+   private boolean cmdReset(CommandSender sender, String[] args) {
+      if (!sender.hasPermission("betterffa.admin")) {
+         Messages.send(sender, "no-permission");
+         return true;
+      } else if (args.length < 2) {
+         Messages.send(sender, "usage", Map.of("usage", "/ffa reset <arena> [cancel]"));
+         return true;
+      } else {
+         String name = args[1].toLowerCase().replace(" ", "_");
+         ArenaManager am = this.plugin.getArenaManager();
+         if (am.getArena(name) == null) {
+            Messages.send(sender, "arena-not-found", Map.of("arena", name));
+            return true;
+         } else if (args.length >= 3 && args[2].equalsIgnoreCase("cancel")) {
+            Messages.send(sender, am.cancelRestore(name) ? "reset-cancelled" : "reset-not-running", Map.of("arena", name));
+            return true;
+         } else {
+            int result = am.resetNow(name);
+            String key = result == 0 ? "reset-manual-started" : (result == 2 ? "reset-already-running" : "reset-not-ready");
+            Messages.send(sender, key, Map.of("arena", name));
+            return true;
+         }
+      }
+   }
+
+   private static String onOffText(boolean value) {
+      return value ? "on" : "off";
+   }
+
+   private static String durationText(long seconds) {
+      if (seconds < 60L) {
+         return seconds + "s";
+      } else if (seconds < 3600L) {
+         return seconds / 60L + "m " + seconds % 60L + "s";
+      } else {
+         return seconds / 3600L + "h " + seconds % 3600L / 60L + "m";
+      }
+   }
+
+   private void infoLine(CommandSender sender, String label, String value) {
+      Messages.sendPlain(sender, "info-line", Map.of("label", label, "value", value));
+   }
+
+   private boolean cmdInfo(CommandSender sender, String[] args) {
+      if (!sender.hasPermission("betterffa.admin")) {
+         Messages.send(sender, "no-permission");
+         return true;
+      } else if (args.length < 2) {
+         Messages.send(sender, "usage", Map.of("usage", "/ffa info <arena>"));
+         return true;
+      } else {
+         String name = args[1].toLowerCase().replace(" ", "_");
+         ArenaManager am = this.plugin.getArenaManager();
+         Arena a = am.getArena(name);
+         if (a == null) {
+            Messages.send(sender, "arena-not-found", Map.of("arena", name));
+            return true;
+         } else {
+            Messages.sendPlain(sender, "info-header", Map.of("arena", a.getId()));
+            this.infoLine(sender, "World", a.getWorldName() == null ? "not set" : a.getWorldName());
+            if (a.isRegionDefined()) {
+               long size = ((long)a.getMaxX() - (long)a.getMinX() + 1L) * ((long)a.getMaxY() - (long)a.getMinY() + 1L) * ((long)a.getMaxZ() - (long)a.getMinZ() + 1L);
+               this.infoLine(sender, "Region", a.getMinX() + ", " + a.getMinY() + ", " + a.getMinZ() + " to " + a.getMaxX() + ", " + a.getMaxY() + ", " + a.getMaxZ() + " (" + size + " blocks)");
+            } else {
+               this.infoLine(sender, "Region", "not set");
+            }
+
+            Location sp = a.getSpawn();
+            this.infoLine(sender, "Spawn", sp == null ? "not set" : String.format(Locale.ROOT, "%.1f, %.1f, %.1f", sp.getX(), sp.getY(), sp.getZ()));
+            this.infoLine(sender, "Setup complete", a.isSetupComplete() ? "yes" : "no");
+            if (am.hasSnapshot(a)) {
+               long modified = am.getSnapshotModified(a);
+               String age = modified > 0L ? durationText(Math.max(0L, (System.currentTimeMillis() - modified) / 1000L)) + " ago" : "unknown age";
+               this.infoLine(sender, "Snapshot", "saved, " + age + ", " + am.getSnapshotBytes(a) / 1024L + " KB");
+            } else {
+               this.infoLine(sender, "Snapshot", "NONE (run /ffa setup arena " + a.getId() + " snapshot)");
+            }
+
+            this.infoLine(sender, "State", am.isRestoring(a) ? "resetting" : (am.isCapturing(a) ? "taking snapshot" : "idle"));
+            int interval = a.getRestorationIntervalMinutes() > 0 ? a.getRestorationIntervalMinutes() : this.plugin.getConfigManager().getRestorationIntervalMinutes();
+            if (a.isRestorationEnabled() && interval > 0) {
+               int next = am.getSecondsUntilReset(a);
+               this.infoLine(sender, "Auto reset", "every " + interval + "m, next in " + (next < 0 ? "?" : durationText((long)next)));
+            } else {
+               this.infoLine(sender, "Auto reset", "off");
+            }
+
+            this.infoLine(sender, "Players inside", String.valueOf(am.countPlayers(a)));
+            this.infoLine(sender, "Break / place / explosions", onOffText(a.isAllowBlockBreak()) + " / " + onOffText(a.isAllowBlockPlace()) + " / " + onOffText(a.isArenaBreakableByExplosions()));
+            this.infoLine(sender, "Fluid flow / fire spread", onOffText(a.isAllowFluidFlow()) + " / " + onOffText(a.isAllowFireSpread()));
+            Boolean tp = a.getTeleportOnReset();
+            this.infoLine(sender, "Teleport on reset", tp == null ? "default (" + onOffText(this.plugin.getConfigManager().isResetTeleportPlayers()) + ")" : onOffText(tp));
+            return true;
+         }
+      }
    }
 
    private boolean cmdDelete(CommandSender sender, String[] args) {
@@ -534,7 +658,7 @@ public class FFACommand implements CommandExecutor {
    }
 
    private void sendUsage(CommandSender sender) {
-      Messages.send(sender, "usage", Map.of("usage", "/ffa join <kit> | leave | create arena <name> | setup arena <name> [spawn|snapshot|reset|break|place|explosions] | delete arena <name> | kit create/setitems/edit/list/delete [name] | link <kit> <arena> | setspawn | wand | reload"));
+      Messages.send(sender, "usage", Map.of("usage", "/ffa join <kit> | leave | create arena <name> | setup arena <name> [spawn|snapshot|reset|break|place|explosions|fluid|fire|teleport] | delete arena <name> | kit create/setitems/edit/list/delete [name] | link <kit> <arena> | reset <arena> [cancel] | info <arena> | setspawn | wand | reload"));
    }
 
    private static Boolean parseOnOff(String raw) {

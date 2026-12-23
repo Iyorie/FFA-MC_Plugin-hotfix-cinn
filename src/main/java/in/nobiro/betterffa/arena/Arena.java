@@ -23,6 +23,9 @@ public class Arena {
    private boolean allowBlockBreak = true;
    private boolean allowBlockPlace = true;
    private boolean arenaBreakableByExplosions = true;
+   private Boolean teleportOnReset = null;
+   private boolean allowFluidFlow = true;
+   private boolean allowFireSpread = true;
 
    public Arena(String id) {
       this.id = id;
@@ -136,6 +139,30 @@ public class Arena {
       this.arenaBreakableByExplosions = arenaBreakableByExplosions;
    }
 
+   public Boolean getTeleportOnReset() {
+      return this.teleportOnReset;
+   }
+
+   public void setTeleportOnReset(Boolean teleportOnReset) {
+      this.teleportOnReset = teleportOnReset;
+   }
+
+   public boolean isAllowFluidFlow() {
+      return this.allowFluidFlow;
+   }
+
+   public void setAllowFluidFlow(boolean allowFluidFlow) {
+      this.allowFluidFlow = allowFluidFlow;
+   }
+
+   public boolean isAllowFireSpread() {
+      return this.allowFireSpread;
+   }
+
+   public void setAllowFireSpread(boolean allowFireSpread) {
+      this.allowFireSpread = allowFireSpread;
+   }
+
    public boolean contains(World world, int x, int y, int z) {
       if (this.worldName != null && world.getName().equals(this.worldName)) {
          return x >= this.minX && x <= this.maxX && y >= this.minY && y <= this.maxY && z >= this.minZ && z <= this.maxZ;
@@ -163,6 +190,9 @@ public class Arena {
       section.set("options.allowBlockBreak", this.allowBlockBreak);
       section.set("options.allowBlockPlace", this.allowBlockPlace);
       section.set("options.arenaBreakableByExplosions", this.arenaBreakableByExplosions);
+      section.set("options.teleportOnReset", this.teleportOnReset);
+      section.set("options.allowFluidFlow", this.allowFluidFlow);
+      section.set("options.allowFireSpread", this.allowFireSpread);
       if (this.spawn != null) {
          section.set("spawn.world", this.spawn.getWorld().getName());
          section.set("spawn.x", this.spawn.getX());
@@ -190,6 +220,12 @@ public class Arena {
       a.allowBlockBreak = section.getBoolean("options.allowBlockBreak", true);
       a.allowBlockPlace = section.getBoolean("options.allowBlockPlace", true);
       a.arenaBreakableByExplosions = section.getBoolean("options.arenaBreakableByExplosions", true);
+      if (section.contains("options.teleportOnReset")) {
+         a.teleportOnReset = section.getBoolean("options.teleportOnReset");
+      }
+
+      a.allowFluidFlow = section.getBoolean("options.allowFluidFlow", true);
+      a.allowFireSpread = section.getBoolean("options.allowFireSpread", true);
       if (section.contains("spawn.world")) {
          World w = Bukkit.getWorld((String)Objects.requireNonNull(section.getString("spawn.world")));
          if (w != null) {
