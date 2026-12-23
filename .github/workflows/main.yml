@@ -11,9 +11,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
-      - run: mvn -B clean package
+      - name: Build
+        run: |
+          POM=$(find . -name pom.xml -not -path './.git/*' | head -n 1)
+          echo "Using $POM"
+          mvn -B -f "$POM" clean package
+      - name: Collect jar
+        run: |
+          mkdir -p out
+          find . -path '*target*' -name 'BetterFFA-1.0.0.jar' -exec cp {} out/ \;
+          ls -l out
       - uses: actions/upload-artifact@v4
         with:
           name: BetterFFA-jar
-          path: target/BetterFFA-1.0.0.jar
+          path: out/BetterFFA-1.0.0.jar
