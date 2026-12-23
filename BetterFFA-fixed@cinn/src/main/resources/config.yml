@@ -1,0 +1,65 @@
+# BetterFFA Configuration
+# MiniMessage format supported in all messages: <red>, <green>, <#RRGGBB>, etc.
+
+# Main spawn - where players go on /ffa leave, disconnect, or server shutdown.
+# Set in-game with /ffa setspawn.
+
+# General arena behaviour
+
+# Default arena block restoration interval (minutes).
+# Per-arena overrides this via options if set.
+restoration-interval-minutes: 10
+
+# Whether the killer's kit should be fully refreshed on each kill in an arena.
+refresh-kit-on-kill: true
+
+# Item used as region wand (right-click = pos1, left-click = pos2).
+wand-item: STICK
+
+# Metrics / bStats
+metrics:
+  # If false, BetterFFA will not start bStats for this plugin
+  enabled: true
+
+# Messages shown by BetterFFA (MiniMessage format)
+messages:
+  prefix: "<gradient:#00ff88:#00aaff>BetterFFA</gradient> <dark_gray>»</dark_gray> "
+  no-permission: "<red>You do not have permission to do this.</red>"
+  player-only: "<red>This command can only be run by a player.</red>"
+  usage: "<yellow>Usage: {usage}</yellow>"
+  join-success: "<green>Joined arena <white>{arena}</white> with kit <white>{kit}</white>!</green>"
+  join-no-arena: "<red>No arena is linked to kit <white>{kit}</white>. Ask an admin to link one.</red>"
+  join-already-in: "<red>You are already in an FFA arena. Use /ffa leave first.</red>"
+  leave-success: "<green>Left the FFA arena. Welcome back!</green>"
+  leave-not-in: "<red>You are not in an FFA arena.</red>"
+  arena-created: "<green>Arena <white>{arena}</white> created. Use <white>/ffa setup arena {arena}</white> to set region and spawn.</green>"
+  arena-exists: "<red>An arena named <white>{arena}</white> already exists.</red>"
+  arena-not-found: "<red>Arena <white>{arena}</white> not found.</red>"
+  arena-deleted: "<green>Arena <white>{arena}</white> deleted.</green>"
+  setup-select-region: "<yellow>Select the arena region with your wand (right-click pos1, left-click pos2) then run <white>/ffa setup arena {arena}</white> again.</yellow>"
+  setup-no-selection: "<red>No region selected. Use the wand first.</red>"
+  setup-stand-spawn: "<yellow>Stand where the arena spawn should be and run <white>/ffa setup arena {arena} spawn</white></yellow>"
+  setup-snapshot-started: "<yellow>Capturing snapshot for arena <white>{arena}</white>... this may take a moment.</yellow>"
+  setup-complete: "<green>Arena <white>{arena}</white> setup complete! Block snapshot saved.</green>"
+  setup-snapshot-failed: "<red>Could not save arena block snapshot. Make sure the arena world is loaded and your region is valid, then run setup again.</red>"
+  setup-option-set: "<green>Arena <white>{arena}</white> option <white>{option}</white> set to <white>{value}</white>{extra}.</green>"
+  kit-created: "<green>Kit <white>{kit}</white> created. Configure items in your inventory and run <white>/ffa kit setitems {kit}</white> (or link arena first).</green>"
+  kit-exists: "<red>Kit <white>{kit}</white> already exists.</red>"
+  kit-not-found: "<red>Kit <white>{kit}</white> not found.</red>"
+  kit-items-set: "<green>Kit <white>{kit}</white> items saved from your current inventory.</green>"
+  kit-editor-open: "<yellow>Editing your layout for kit <white>{kit}</white>. The kit was temporarily given to you. Open your inventory, rearrange items, then close it to save. You cannot drop items while editing.</yellow>"
+  kit-editor-saved: "<green>Your layout for kit <white>{kit}</white> was saved. Your previous inventory has been restored.</green>"
+  kit-deleted: "<green>Kit <white>{kit}</white> deleted.</green>"
+  arena-kill: "<gray><white>{victim}</white> was slain by <white>{killer}</white>.</gray>"
+  arena-death: "<gray><white>{victim}</white> died.</gray>"
+  arena-reset-countdown: "<yellow>Arena resets in <white>{seconds}</white>s.</yellow>"
+  arena-reset-now: "<yellow>Arena is resetting now.</yellow>"
+  link-success: "<green>Kit <white>{kit}</white> is now linked to arena <white>{arena}</white>.</green>"
+  link-arena-not-found: "<red>Arena <white>{arena}</white> not found.</red>"
+  setspawn-success: "<green>Main spawn set to your current location.</green>"
+  setspawn-not-set: "<red>Main spawn has not been set. Ask an admin to use /ffa setspawn.</red>"
+  wand-received: "<green>Region wand received. Right-click = pos1, left-click = pos2.</green>"
+  pos1-set: "<green>Position 1 set.</green>"
+  pos2-set: "<green>Position 2 set.</green>"
+  kits-list: "<gray>Kits: <white>{list}</white></gray>"
+  arenas-list: "<gray>Arenas: <white>{list}</white></gray>"
