@@ -1,0 +1,26 @@
+name: BetterFFA
+version: '1.0.0'
+main: in.nobiro.betterffa.BetterFFA
+api-version: '1.20'
+prefix: FFA
+authors: [ NOBIRO ]
+description: A free-for-all plugin - join kits, fight in arenas, arena restoration, MiniMessage support
+
+commands:
+  ffa:
+    description: Main FFA command
+    usage: /ffa <join|leave|create|setup|delete|kit|link|setspawn|wand|reload> [args]
+
+permissions:
+  betterffa.join:
+    description: Join an FFA arena with a kit
+    default: true
+  betterffa.leave:
+    description: Leave current FFA arena
+    default: true
+  betterffa.kit.edit:
+    description: Open kit editor GUI (/ffa kit edit)
+    default: true
+  betterffa.admin:
+    description: Create/delete arenas, setup, kits, link, setspawn, wand
+    default: op
